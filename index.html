@@ -107,7 +107,42 @@ var S=[],seeds=[],remote={},first=true,db=null,sub=document.getElementById("sub"
 function rnd(a,b){return a+Math.random()*(b-a)}
 function mk(text,name,pi,dx,dy,sz,ph,fresh,id){return{id:id,text:text,name:name||"Anonymous",pi:pi,dx:dx,dy:dy,ph:ph,born:fresh?performance.now():-9999,sz:sz}}
 function addStar(text,name,pi){var a=rnd(0,6.283),r=rnd(.035,.1);return mk(text,name,pi,Math.cos(a)*r*.9,Math.sin(a)*r*1.3,rnd(2.4,4),rnd(0,6.28),false)}
-// (built-in sample prayers removed: the sky now shows only prayers from the shared database)
+// Responses from the Google Form sheet, hard-coded so the sky is already populated, even offline
+var BUILT_IN=[
+['11/24/2026 23:21:41','My hope is for the world to be rid of greed and malice','Eden',''],
+['11/24/2026 23:28:11','Hope for the hopeless','Jordan River',''],
+['11/25/2026 7:43:06','For the sick and lonely that they will rely on God for strength and that God will send them help','Mount Zion',''],
+['11/25/2026 8:40:22','For our hearts to welcome baby Jesus','Bethlehem',''],
+['11/25/2026 21:07:58','For those who are suffering or uneasy, may they be comforted','Jericho','Cheryl'],
+['11/25/2026 21:14:14','For all families to be at peace with one another','Mount Sinai',''],
+['11/27/2026 19:13:34','May God give us strength when we are weary, hope when we feel lost','Jericho',''],
+['12/19/2026 13:48:51','Hope for all the despairing, those who are lost','Mount Ararat',''],
+['12/26/2026 9:48:09','That we may grow closer as a community','Bethlehem',''],
+['12/26/2026 9:55:50','May Christ be born in our hearts again this Christmas 🤍','Eden','Natasha'],
+['12/26/2026 10:34:10','To be light for the lonely','Bethlehem','Seth'],
+['12/26/2026 10:34:13','May we always be ready to welcome Jesus into our hearts n lives, even in the stillness of night','Bethlehem','Cherie'],
+['12/26/2026 10:34:27','Is for all of us to experience the true joy of Christmas. To be reminded of the greatest Gift of all that has come to meet us.','Emmaus','Isabel'],
+['12/26/2026 10:35:25','Healing. Deliverance from the flood.','Mount Ararat','Julian'],
+['12/26/2026 10:35:54','To continue to empty myself as I begin my priestly ministry','Bethlehem','Francis'],
+['12/26/2026 10:36:16','That we continue to accompany one another on the journey towards Heaven.','Emmaus','Cheryl Fong'],
+['12/26/2026 10:36:43','Letting go of past hurts and seeking forgiveness in others','Emmaus',''],
+['12/26/2026 10:36:54','For all struggling this year, that the year ahead will be one of renewed hope for them','Mount of Olives',''],
+['12/26/2026 10:37:00','My prayer is to grow in trust of the Lord and to continually rely on His strength','Bethlehem','Cait'],
+['12/26/2026 10:37:09','While in waiting, we wait with great hope and trust in the Lord','Bethlehem','Raph'],
+['12/26/2026 10:37:46','No more injuries or bad things happening','Mount Sinai','Siong'],
+['12/26/2026 10:37:58','For those who may have lost a love one or a close relative, that they may still find Joy in this Christmas🫶🏼','Nazareth','Fraser Hoeden'],
+['12/26/2026 10:38:15','To grow in greater intimacy with Jesus','Nazareth','Lenny'],
+['12/26/2026 10:39:40','To journey closer as community through Jesus','Emmaus','Chris'],
+['12/26/2026 10:40:47','That people searching in their lives may know and find God','Egypt & the Exodus','Lenny'],
+['12/26/2026 10:41:35','To never lose hope amidst the daily desert experiences of everyday life. To remain steadfast and laugh in the face of adversity.','Egypt & the Exodus',''],
+['12/26/2026 10:43:28','That we may be docile to the spirit like Mary','Nazareth','Bryan'],
+['12/26/2026 10:46:30','I pray that Living Ark community can encourage and spur each other on to place Jesus first in our lives. That we may surrender our challenges and our crosses to the Lord daily and may allow one another in community to enter more deeply into the ups and downs of our lives. I pray we never cease growing into the family God desires for us to be.','Mount of Olives','Gabriel Teh'],
+['12/26/2026 10:48:09','I pray for all those who have been trying to conceive, that our good good Father will hear and answer these prayers in His time.','Bethlehem',''],
+['12/26/2026 10:51:00','To intentionally grow closer to God through prayer, faith-based activities and making Him part of my everyday life.','Egypt & the Exodus','Soph'],
+['12/26/2026 11:18:54','That our hearts will be temples, open to God entering and filling us with His Holy Presence','Jerusalem',''],
+['12/26/2026 11:23:17','For the sick, that they may receive healing from God','Bethel','']
+];
+BUILT_IN.forEach(function(r){var k=rowKey(r[0],r[1]),s=addStar(r[1],(r[3]||'').trim()||'Anonymous',Math.max(0,placeIdx(r[2])));s.id=k.id;s.born=-9999;seeds.push(s)});
 S=seeds.slice();
 // Shared database: every visitor's prayer lives in the "prayers" collection and appears live for everyone
 function connect(){
@@ -119,7 +154,7 @@ function connect(){
       snap.docs.forEach(function(doc){var v=doc.data()||{};if(typeof v.text!=="string")return;
         var s=remote[doc.id]||mk(v.text.slice(0,280),String(v.name||"").slice(0,30),Math.max(0,Math.min(P.length-1,Math.floor(+v.pi||0))),+v.dx||0,+v.dy||0,+v.sz||3,+v.ph||0,!first,doc.id);
         next[doc.id]=s;list.push(s)});
-      remote=next;S=seeds.concat(list);first=false;
+      remote=next;S=seeds.filter(function(s){return !(s.id&&next[s.id])}).concat(list);first=false;
       subTxt="Every star is a prayer. Hover over one to read it. "+list.length+" shared by visitors so far.";sub.textContent=subTxt;
     },function(){})
   }).catch(function(){})
@@ -310,7 +345,7 @@ syncBtn.onclick=function(){
   busy=true;syncBtn.textContent="\u21bb Syncing\u2026";
   mcp.callTool("Google Sheets","get_values",{spreadsheetId:SHEET_ID,range:RANGE},{cache:false}).then(function(res){
     var jobs=[],unm=0;
-    rowsOf(res).forEach(function(r){var text=String(r[1]||"").trim().slice(0,280);if(!text)return;var k=rowKey(r[0],text);if(remote[k.id])return;
+    rowsOf(res).forEach(function(r){var text=String(r[1]||"").trim().slice(0,280);if(!text)return;var k=rowKey(r[0],text);if(remote[k.id]||seeds.some(function(s){return s.id===k.id}))return;
       var pi=placeIdx(r[2]);if(pi<0){pi=Math.floor(Math.random()*P.length);unm++}
       var nm2=String(r[3]||"").trim().slice(0,30)||"Anonymous";
       var s=addStar(text,nm2,pi);
