@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Together, we draw new maps of hope</title>
+<style>
+:root{--ink:#eef0ff;--dim:#a9b0d8;--gold:#ffe3a3;--panel:rgba(14,16,40,.92);color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#05061a;color:var(--ink);font-family:Georgia,"Times New Roman",serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+header{position:fixed;top:0;left:0;right:0;text-align:center;padding:calc(18px + env(safe-area-inset-top,0px)) 16px 0;pointer-events:none}
+h1{margin:0;font-weight:400;font-size:clamp(1.3rem,3.6vw,2.4rem);letter-spacing:.04em;text-shadow:0 0 24px rgba(255,227,163,.45)}
+header p{margin:6px 0 0;color:var(--dim);font-style:italic;font-size:clamp(.8rem,1.6vw,1rem)}
+.bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;justify-content:center;align-items:center;padding:14px 14px calc(18px + env(safe-area-inset-bottom,0px))}
+button{font:inherit;color:var(--ink);background:rgba(30,34,80,.7);border:1px solid rgba(255,227,163,.5);border-radius:999px;padding:11px 22px;cursor:pointer;backdrop-filter:blur(6px);transition:.2s}
+button:hover{background:rgba(255,227,163,.18);box-shadow:0 0 18px rgba(255,227,163,.35)}
+button.main{font-size:1.05rem}
+#tip{position:fixed;max-width:290px;padding:12px 15px;background:var(--panel);border:1px solid rgba(255,227,163,.4);border-radius:12px;font-size:.95rem;line-height:1.45;pointer-events:none;opacity:0;transition:opacity .2s;box-shadow:0 0 24px rgba(120,130,255,.3);z-index:5}
+#tip b{display:block;color:var(--gold);font-weight:400;font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;margin-bottom:4px}
+#tip i{display:block;margin-top:7px;color:var(--dim);font-size:.82rem}
+.ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(3,4,16,.72);z-index:10;padding:16px}
+.ov[hidden]{display:none}
+.card{width:min(460px,100%);background:var(--panel);border:1px solid rgba(255,227,163,.4);border-radius:16px;padding:24px;box-shadow:0 0 50px rgba(110,120,255,.3)}
+.card h2{margin:0 0 6px;font-weight:400;color:var(--gold)}
+.card p{margin:0 0 14px;color:var(--dim);line-height:1.5}
+label{display:block;font-size:.85rem;color:var(--dim);margin:10px 0 4px}
+textarea,input,select{width:100%;font:inherit;color:var(--ink);background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.22);border-radius:10px;padding:10px}
+select option{background:#14173a}
+textarea{resize:vertical;min-height:100px}
+.row{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+#intro .card{text-align:center;cursor:pointer}
+.qrbox{display:inline-block;background:#fff;border-radius:14px;padding:10px;margin:6px 0 10px;box-shadow:0 0 40px rgba(255,227,163,.35)}
+.qrbox canvas{display:block;position:static;width:auto;height:auto;image-rendering:pixelated}
+.hint{font-size:.85rem;color:var(--dim);margin:8px 0 0!important}
+.corner{position:fixed;left:14px;bottom:calc(16px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:10px;background:rgba(14,16,40,.75);border:1px solid rgba(255,227,163,.35);border-radius:14px;padding:8px 12px 8px 8px;font-size:.8rem;line-height:1.35;color:var(--dim);backdrop-filter:blur(6px)}
+.corner[hidden]{display:none}
+.corner canvas{position:static;width:auto;height:auto;border-radius:6px;image-rendering:pixelated}
+@media(max-width:700px){.corner{display:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<header><h1>Together, we draw new maps of hope</h1><p id="sub">Every star is a prayer. Hover over one to read it.</p></header>
+<div class="bar">
+  <button class="main" id="add">✦ Add your star of hope</button>
+  <button id="sync" hidden>↻ Sync responses</button>
+  <button id="snd" aria-label="Toggle music">♪ Music on</button>
+</div>
+<div id="tip"></div>
+<div class="corner" id="corner" hidden><canvas id="qr2" aria-label="QR code to join the map"></canvas><span>Scan to join the map<br>and add your star</span></div>
+
+<div class="ov" id="intro"><div class="card">
+  <h2>A sky of shared hope</h2>
+  <p>Beneath us glow the places where hope was born, wandered, wept and rose again. Scan the code with your phone’s camera to join the map and add your own star of hope.</p>
+  <div class="qrbox"><canvas id="qr1" aria-label="QR code to join the map"></canvas></div>
+  <p class="hint">Tap anywhere to enter the sky and begin the gentle music.</p>
+</div></div>
+
+<div class="ov" id="dlg" hidden><div class="card">
+  <h2>Light your star</h2>
+  <p>Write a prayer of hope. It will shine beside a place that holds meaning for you.</p>
+  <label for="pr">Your prayer of hope</label>
+  <textarea id="pr" maxlength="280" placeholder="May hope find us in the morning…"></textarea>
+  <label for="nm">Your name (optional)</label>
+  <input id="nm" maxlength="30" placeholder="Anonymous">
+  <label for="pl">Place of hope</label>
+  <select id="pl"></select>
+  <div class="row"><button id="cancel">Cancel</button><button class="main" id="save">Release my star</button></div>
+</div></div>
+
+<script>
+(function(){
+"use strict";
+// Places of hope: x,y as fractions of the sky
+var P=[
+{n:"Eden",x:.08,y:.30,t:"Where life began in a garden of promise."},
+{n:"Mount Ararat",x:.17,y:.18,t:"Where the waters receded and a rainbow appeared."},
+{n:"Bethel",x:.27,y:.40,t:"Where a weary traveller dreamed of a ladder to heaven."},
+{n:"Egypt & the Exodus",x:.14,y:.62,t:"Where captives were set free."},
+{n:"Mount Sinai",x:.25,y:.74,t:"Where a covenant was spoken in fire and cloud."},
+{n:"Jordan River",x:.40,y:.58,t:"Where the people crossed into promise."},
+{n:"Jericho",x:.46,y:.76,t:"Where walls fell and the blind received sight."},
+{n:"Sea of Galilee",x:.55,y:.30,t:"Where storms were stilled and nets were filled."},
+{n:"Nazareth",x:.47,y:.17,t:"A small town where great hope grew quietly."},
+{n:"Bethlehem",x:.62,y:.52,t:"Where hope was born in a humble stable."},
+{n:"Jerusalem",x:.72,y:.34,t:"The city of peace, longed for through the ages."},
+{n:"Mount Zion",x:.82,y:.20,t:"The high place where all nations are gathered."},
+{n:"Emmaus",x:.76,y:.62,t:"Where hearts burned on the road of sorrow."},
+{n:"Bethany",x:.88,y:.48,t:"Where the dead were called back to life."},
+{n:"Mount of Olives",x:.9,y:.74,t:"Where prayer was kept in the darkest night."}
+];
+var E=[[0,1],[1,2],[2,3],[3,4],[2,5],[5,6],[5,7],[7,8],[7,9],[9,10],[10,11],[10,12],[10,13],[12,14],[13,14],[6,9],[4,6]];
+var seed=[
+["May the weary find rest and the lost find home.","A traveller",0],
+["For my daughter: may she always know she is loved.","Miriam",9],
+["After the long winter, may spring come to every heart.","Daniel",2],
+["Lord, let peace walk the streets of every city.","Hannah",10],
+["I am still here, and that is its own small miracle.","Anonymous",5],
+["May the hungry be fed and the lonely be held.","Joseph",7],
+["Walls will fall. I believe it.","Ruth",6],
+["Hope for healing, for me and for those I love.","Samuel",13]
+];
+var S=[],seeds=[],remote={},first=true,db=null,sub=document.getElementById("sub"),subTxt=sub.textContent;
+function rnd(a,b){return a+Math.random()*(b-a)}
+function mk(text,name,pi,dx,dy,sz,ph,fresh,id){return{id:id,text:text,name:name||"Anonymous",pi:pi,dx:dx,dy:dy,ph:ph,born:fresh?performance.now():-9999,sz:sz}}
+function addStar(text,name,pi){var a=rnd(0,6.283),r=rnd(.035,.1);return mk(text,name,pi,Math.cos(a)*r*.9,Math.sin(a)*r*1.3,rnd(2.4,4),rnd(0,6.28),false)}
+// (built-in sample prayers removed: the sky now shows only prayers from the shared database)
+S=seeds.slice();
+// Shared database: every visitor's prayer lives in the "prayers" collection and appears live for everyone
+function connect(){
+  if(!window.claude||!window.claude.use)return;
+  window.claude.use("db").then(function(d){
+    if(!d)return;db=d;
+    db.collection("prayers").orderBy("ts","asc").limit(500).onSnapshot(function(snap){
+      var next={},list=[];
+      snap.docs.forEach(function(doc){var v=doc.data()||{};if(typeof v.text!=="string")return;
+        var s=remote[doc.id]||mk(v.text.slice(0,280),String(v.name||"").slice(0,30),Math.max(0,Math.min(P.length-1,Math.floor(+v.pi||0))),+v.dx||0,+v.dy||0,+v.sz||3,+v.ph||0,!first,doc.id);
+        next[doc.id]=s;list.push(s)});
+      remote=next;S=seeds.concat(list);first=false;
+      subTxt="Every star is a prayer. Hover over one to read it. "+list.length+" shared by visitors so far.";sub.textContent=subTxt;
+    },function(){})
+  }).catch(function(){})
+}
+connect();
+
+var cv=document.getElementById("c"),g=cv.getContext("2d"),W,H,dpr,bg=[],neb=[],shoot=[],mouse=null,hov=null;
+function size(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;g.setTransform(dpr,0,0,dpr,0,0);
+  bg=[];var n=Math.round(W*H/2600);for(var i=0;i<n;i++)bg.push({x:Math.random()*W,y:Math.random()*H,r:rnd(.3,1.3),p:rnd(0,6.28),s:rnd(.5,2)});
+  neb=[];var cols=["90,70,200","40,110,200","180,80,160","60,160,170"];for(var j=0;j<6;j++)neb.push({x:rnd(0,W),y:rnd(0,H),r:rnd(.25,.5)*Math.max(W,H),c:cols[j%4],a:rnd(.05,.11)})}
+addEventListener("resize",size);size();
+function pp(i){var m=Math.min(W,H),mx=Math.max(40,W*.05);return{x:mx+P[i].x*(W-2*mx),y:90+P[i].y*(H-190)}}
+function sp(s){var p=pp(s.pi),m=Math.min(W,H);return{x:p.x+s.dx*m*1.1,y:p.y+s.dy*m*.9}}
+
+// Spotlight: stars take turns glowing and showing their prayer, one cluster (place) at a time
+var spotS=null,spotOn=false,spotAt=0,tipAt=0,pauseUntil=0,spotTip=null;
+function order(){var o=[];for(var i=0;i<P.length;i++)S.forEach(function(s){if(s.pi===i)o.push(s)});return o}
+function showSpot(s){var q=sp(s);tip.innerHTML="<b>A prayer of hope</b>“"+esc(s.text)+"”<i>— "+esc(s.name)+", near "+P[s.pi].n+"</i>";tip.style.opacity=1;var w=tip.offsetWidth,h=tip.offsetHeight;tip.style.left=Math.max(8,Math.min(W-w-8,q.x+16))+"px";tip.style.top=Math.max(8,Math.min(H-h-8,q.y+16))+"px";spotTip=s}
+function spotTick(t){
+  var modal=!intro.hidden||!dlg.hidden;
+  spotOn=!modal&&!hov&&t>pauseUntil;
+  if(modal&&spotTip){tip.style.opacity=0}
+  if(!spotOn){spotTip=null;return}
+  if(t>spotAt){var o=order();if(o.length){spotS=o[(o.indexOf(spotS)+1)%o.length];spotAt=t+Math.min(9000,4200+spotS.text.length*45);spotTip=null;tip.style.opacity=0;tipAt=t+450}}
+  if(spotS&&spotTip!==spotS&&t>tipAt)showSpot(spotS)}
+function frame(t){
+  spotTick(t);
+  var gr=g.createLinearGradient(0,0,0,H);gr.addColorStop(0,"#03041a");gr.addColorStop(.6,"#0b0d33");gr.addColorStop(1,"#171346");
+  g.fillStyle=gr;g.fillRect(0,0,W,H);
+  neb.forEach(function(n,i){var x=n.x+Math.sin(t/9000+i)*30,y=n.y+Math.cos(t/11000+i)*20;var r=g.createRadialGradient(x,y,0,x,y,n.r);
+    r.addColorStop(0,"rgba("+n.c+","+n.a+")");r.addColorStop(1,"rgba("+n.c+",0)");g.fillStyle=r;g.fillRect(0,0,W,H)});
+  bg.forEach(function(s){g.globalAlpha=.35+.45*Math.sin(t/1000*s.s+s.p)*.5+.2;g.fillStyle="#dfe4ff";g.beginPath();g.arc(s.x,s.y,s.r,0,6.283);g.fill()});
+  g.globalAlpha=1;
+  // constellation lines
+  g.lineWidth=1;E.forEach(function(e){var a=pp(e[0]),b=pp(e[1]);var l=g.createLinearGradient(a.x,a.y,b.x,b.y);
+    l.addColorStop(0,"rgba(255,227,163,.28)");l.addColorStop(.5,"rgba(160,170,255,.14)");l.addColorStop(1,"rgba(255,227,163,.28)");
+    g.strokeStyle=l;g.setLineDash([2,6]);g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.stroke()});
+  g.setLineDash([]);
+  // places
+  P.forEach(function(p,i){var q=pp(i),h=(hov&&hov.k==="p"&&hov.i===i)||(spotOn&&spotS&&spotS.pi===i),pu=1+.15*Math.sin(t/900+i);
+    var r=g.createRadialGradient(q.x,q.y,0,q.x,q.y,(h?46:32)*pu);r.addColorStop(0,"rgba(255,235,185,.8)");r.addColorStop(1,"rgba(255,235,185,0)");
+    g.fillStyle=r;g.beginPath();g.arc(q.x,q.y,50,0,6.283);g.fill();
+    star(q.x,q.y,7*pu,"#fff6dc");
+    g.font="italic "+(W<600?11:13)+"px Georgia,serif";g.textAlign="center";g.fillStyle="rgba(255,240,205,.85)";g.fillText(p.n,q.x,q.y+22)});
+  // prayer stars
+  S.forEach(function(s,i){var q=sp(s),h=hov&&hov.k==="s"&&hov.i===i,lt=(s.lit=(s.lit||0)+(((h||(spotOn&&spotS===s))?1:0)-(s.lit||0))*.05),age=Math.min(1,(t-s.born)/2500);
+    var burst=age<1?(1-age):0,tw=.75+.25*Math.sin(t/700+s.ph),sz=s.sz*(1+.9*lt)*tw*(1+burst*3);
+    var pl=pp(s.pi);g.strokeStyle="rgba(200,210,255,"+(.13+.45*lt)+")";g.beginPath();g.moveTo(pl.x,pl.y);g.lineTo(q.x,q.y);g.stroke();
+    var r=g.createRadialGradient(q.x,q.y,0,q.x,q.y,sz*(5+3*lt)+burst*40);r.addColorStop(0,"rgba(190,215,255,"+Math.min(1,.65*tw+.3*lt)+")");r.addColorStop(1,"rgba(190,215,255,0)");
+    g.fillStyle=r;g.beginPath();g.arc(q.x,q.y,sz*(5+3*lt)+burst*40,0,6.283);g.fill();star(q.x,q.y,sz*1.6,"#ffffff")});
+  // shooting stars
+  if(Math.random()<.006&&shoot.length<3){var a=rnd(.35,.7);shoot.push({x:rnd(-.1,.9)*W,y:rnd(0,.4)*H,vx:Math.cos(a)*rnd(9,15),vy:Math.sin(a)*rnd(9,15),l:0,m:rnd(50,90)})}
+  shoot=shoot.filter(function(s){s.x+=s.vx;s.y+=s.vy;s.l++;var k=1-s.l/s.m;if(k<=0)return false;
+    var tl=g.createLinearGradient(s.x,s.y,s.x-s.vx*10,s.y-s.vy*10);tl.addColorStop(0,"rgba(255,255,255,"+k+")");tl.addColorStop(1,"rgba(160,180,255,0)");
+    g.strokeStyle=tl;g.lineWidth=2;g.beginPath();g.moveTo(s.x,s.y);g.lineTo(s.x-s.vx*10,s.y-s.vy*10);g.stroke();
+    g.fillStyle="rgba(255,255,255,"+k+")";g.beginPath();g.arc(s.x,s.y,1.8,0,6.283);g.fill();return true});
+  g.lineWidth=1;
+  requestAnimationFrame(frame)
+}
+function star(x,y,r,c){g.fillStyle=c;g.beginPath();for(var i=0;i<8;i++){var a=i*Math.PI/4,rr=i%2?r*.35:r;g.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr)}g.closePath();g.fill()}
+requestAnimationFrame(frame);
+
+// Hover / tap
+var tip=document.getElementById("tip");
+function esc(s){return s.replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function pick(x,y){var best=null,bd=22;
+  S.forEach(function(s,i){var q=sp(s),d=Math.hypot(q.x-x,q.y-y);if(d<bd){bd=d;best={k:"s",i:i}}});
+  if(!best){P.forEach(function(p,i){var q=pp(i),d=Math.hypot(q.x-x,q.y-y);if(d<26&&d<bd+99){bd=d;best={k:"p",i:i}}})}
+  return best}
+function show(x,y){hov=pick(x,y);if(hov)pauseUntil=performance.now()+6000;
+  if(!hov){tip.style.opacity=0;cv.style.cursor="default";return}
+  cv.style.cursor="pointer";
+  if(hov.k==="s"){var s=S[hov.i];tip.innerHTML="<b>A prayer of hope</b>“"+esc(s.text)+"”<i>— "+esc(s.name)+", near "+P[s.pi].n+"</i>"}
+  else{tip.innerHTML="<b>"+P[hov.i].n+"</b>"+P[hov.i].t}
+  tip.style.opacity=1;var w=tip.offsetWidth,h=tip.offsetHeight;
+  tip.style.left=Math.max(8,Math.min(W-w-8,x+16))+"px";tip.style.top=Math.max(8,Math.min(H-h-8,y+16))+"px"}
+cv.addEventListener("mousemove",function(e){show(e.clientX,e.clientY)});
+cv.addEventListener("mouseleave",function(){hov=null;tip.style.opacity=0;pauseUntil=performance.now()+2000});
+cv.addEventListener("click",function(e){show(e.clientX,e.clientY)});
+cv.addEventListener("touchstart",function(e){var t=e.touches[0];show(t.clientX,t.clientY)},{passive:true});
+
+// Dialog
+var dlg=document.getElementById("dlg"),sel=document.getElementById("pl"),pr=document.getElementById("pr"),nm=document.getElementById("nm");
+P.forEach(function(p,i){var o=document.createElement("option");o.value=i;o.textContent=p.n;sel.appendChild(o)});
+document.getElementById("add").onclick=function(){sel.value=Math.floor(Math.random()*P.length);dlg.hidden=false;pr.focus()};
+document.getElementById("cancel").onclick=function(){dlg.hidden=true};
+document.getElementById("save").onclick=function(){
+  var text=pr.value.trim();if(!text){pr.focus();return}
+  var name=nm.value.trim(),pi=+sel.value,s=addStar(text,name,pi);
+  function local(msg){s.born=performance.now();S.push(s);sub.textContent=msg;setTimeout(function(){sub.textContent=subTxt},9000)}
+  if(db){db.collection("prayers").add({text:text,name:s.name,pi:pi,dx:s.dx,dy:s.dy,sz:s.sz,ph:s.ph,ts:Date.now()}).catch(function(){local("Your star couldn’t be shared (this view may be read-only), so it shines only for you.")})}
+  else local("The shared sky is unavailable here, so your star shines only for you.");
+  pr.value="";dlg.hidden=true;chime(1)};
+
+// Music: generative ambient pads + soft bells
+var ac,master,wet,on=true,started=false,chords=[[146.83,220,293.66,369.99,440],[110,220,277.18,329.63,440],[123.47,185,246.94,293.66,369.99],[98,196,246.94,293.66,392]],ci=0,pent=[587.33,659.25,739.99,880,987.77,1174.66];
+function initAudio(){
+  try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){return}
+  master=ac.createGain();master.gain.value=.5;master.connect(ac.destination);
+  var len=ac.sampleRate*4,buf=ac.createBuffer(2,len,ac.sampleRate);
+  for(var c=0;c<2;c++){var d=buf.getChannelData(c);for(var i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.5)}
+  var cvb=ac.createConvolver();cvb.buffer=buf;wet=ac.createGain();wet.gain.value=.9;wet.connect(cvb);cvb.connect(master);
+  var lp=ac.createBiquadFilter();lp.type="lowpass";lp.frequency.value=1400;lp.connect(master);lp.connect(wet);
+  ac._lp=lp;started=true;nextChord();bellLoop()}
+function nextChord(){if(!started)return;var now=ac.currentTime;
+  chords[ci%chords.length].forEach(function(f,k){[-4,4].forEach(function(dt){
+    var o=ac.createOscillator(),gn=ac.createGain(),lf=ac.createOscillator(),lg=ac.createGain();
+    o.type=k<2?"sine":"triangle";o.frequency.value=f;o.detune.value=dt;
+    lf.frequency.value=rnd(.05,.15);lg.gain.value=.012;lf.connect(lg);lg.connect(gn.gain);
+    gn.gain.setValueAtTime(0,now);gn.gain.linearRampToValueAtTime(k<2?.07:.035,now+5);gn.gain.linearRampToValueAtTime(0,now+14);
+    o.connect(gn);gn.connect(ac._lp);o.start(now);lf.start(now);o.stop(now+14.5);lf.stop(now+14.5)})});
+  ci++;setTimeout(nextChord,9000)}
+function bell(f,v){var now=ac.currentTime,o=ac.createOscillator(),o2=ac.createOscillator(),gn=ac.createGain();
+  o.type="sine";o.frequency.value=f;o2.type="sine";o2.frequency.value=f*2.01;
+  gn.gain.setValueAtTime(0,now);gn.gain.linearRampToValueAtTime(v,now+.02);gn.gain.exponentialRampToValueAtTime(.0001,now+5);
+  o.connect(gn);o2.connect(gn);gn.connect(master);gn.connect(wet);o.start(now);o2.start(now);o.stop(now+5.2);o2.stop(now+5.2)}
+function bellLoop(){if(!started)return;if(on&&Math.random()<.8)bell(pent[Math.floor(Math.random()*pent.length)],.05);setTimeout(bellLoop,rnd(2500,6500))}
+function chime(){if(!started||!on)return;[0,2,4].forEach(function(k,i){setTimeout(function(){bell(pent[k+1>5?5:k+1],.09)},i*220)})}
+var sb=document.getElementById("snd");
+sb.onclick=function(){on=!on;sb.textContent=on?"♪ Music on":"♪ Music off";if(ac){master.gain.setTargetAtTime(on?.5:0,ac.currentTime,.4);if(on&&ac.state==="suspended")ac.resume()}};
+// Joining by QR code. Visitors who scan it arrive at #join and go straight to lighting their star.
+var JOIN_URL="https://docs.google.com/forms/d/e/1FAIpQLSfRwNQibdpSfcZ20YvSTPALufX5V1gllweXHH5khME7_xHocg/viewform";
+function qr(text){
+  var b=Array.from(new TextEncoder().encode(text)),T=[[19,7],[34,10],[55,15],[80,20],[108,26]],v=0,i,j,k,x,y;
+  while(v<5&&b.length>T[v][0]-2)v++;
+  if(v>4)return null;
+  var dc=T[v][0],ec=T[v][1],n=21+4*v,bits=[];
+  function put(a,l){for(var q=l-1;q>=0;q--)bits.push((a>>q)&1)}
+  put(4,4);put(b.length,8);b.forEach(function(c){put(c,8)});
+  put(0,Math.min(4,dc*8-bits.length));while(bits.length%8)bits.push(0);
+  var d=[];for(i=0;i<bits.length;i+=8){var o=0;for(j=0;j<8;j++)o=o*2+bits[i+j];d.push(o)}
+  for(var p=236;d.length<dc;p^=253)d.push(p);
+  var ex=[],lg=[];x=1;for(i=0;i<255;i++){ex[i]=x;lg[x]=i;x<<=1;if(x&256)x^=285}
+  function mul(a,c){return a&&c?ex[(lg[a]+lg[c])%255]:0}
+  var g=[1];for(i=0;i<ec;i++){var ng=new Array(g.length+1).fill(0);for(j=0;j<g.length;j++){ng[j]^=g[j];ng[j+1]^=mul(g[j],ex[i])}g=ng}
+  var rem=new Array(ec).fill(0);
+  d.forEach(function(c){var fc=c^rem[0];rem.shift();rem.push(0);for(var q=0;q<ec;q++)rem[q]^=mul(g[q+1],fc)});
+  var db=[];d.concat(rem).forEach(function(c){for(var q=7;q>=0;q--)db.push((c>>q)&1)});
+  var m=[],f=[];for(y=0;y<n;y++){m.push(new Array(n).fill(0));f.push(new Array(n).fill(false))}
+  function sf(a,c,val){m[c][a]=val?1:0;f[c][a]=true}
+  [[3,3],[n-4,3],[3,n-4]].forEach(function(c){for(var dy=-4;dy<=4;dy++)for(var dx=-4;dx<=4;dx++){var X=c[0]+dx,Y=c[1]+dy;if(X<0||Y<0||X>=n||Y>=n)continue;var e=Math.max(Math.abs(dx),Math.abs(dy));sf(X,Y,e!=2&&e!=4)}});
+  for(i=8;i<n-8;i++){sf(i,6,i%2==0);sf(6,i,i%2==0)}
+  if(v>0)for(var ay=-2;ay<=2;ay++)for(var ax=-2;ax<=2;ax++)sf(n-7+ax,n-7+ay,Math.max(Math.abs(ax),Math.abs(ay))!=1);
+  for(i=0;i<9;i++){f[8][i]=true;f[i][8]=true}
+  for(i=0;i<8;i++){f[8][n-1-i]=true;f[n-1-i][8]=true}
+  var idx=0,up=true;
+  for(x=n-1;x>0;x-=2){if(x==6)x=5;for(k=0;k<n;k++){y=up?n-1-k:k;for(var c=0;c<2;c++){var xx=x-c;if(!f[y][xx])m[y][xx]=db[idx++]||0}}up=!up}
+  function mc(s,a,c){switch(s){case 0:return(a+c)%2==0;case 1:return c%2==0;case 2:return a%3==0;case 3:return(a+c)%3==0;case 4:return((a/3|0)+(c/2|0))%2==0;case 5:return a*c%2+a*c%3==0;case 6:return(a*c%2+a*c%3)%2==0;default:return((a+c)%2+a*c%3)%2==0}}
+  var best=null,bp=1e9;
+  for(var mk=0;mk<8;mk++){
+    var t=m.map(function(r){return r.slice()});
+    for(y=0;y<n;y++)for(x=0;x<n;x++)if(!f[y][x]&&mc(mk,x,y))t[y][x]^=1;
+    var dd=8|mk,r=dd;for(i=0;i<10;i++)r=(r<<1)^((r>>9)*1335);
+    var fb=((dd<<10)|r)^21522;
+    var st=function(a,c,bi){t[c][a]=(fb>>bi)&1};
+    for(i=0;i<6;i++)st(8,i,i);st(8,7,6);st(8,8,7);st(7,8,8);for(i=9;i<15;i++)st(14-i,8,i);
+    for(i=0;i<8;i++)st(n-1-i,8,i);for(i=8;i<15;i++)st(8,n-15+i,i);
+    t[n-8][8]=1;
+    var pn=0;
+    for(y=0;y<n;y++){var rr=1,cr=1;for(x=1;x<n;x++){
+      if(t[y][x]==t[y][x-1]){rr++;if(rr==5)pn+=3;else if(rr>5)pn++}else rr=1;
+      if(t[x][y]==t[x-1][y]){cr++;if(cr==5)pn+=3;else if(cr>5)pn++}else cr=1}}
+    for(y=0;y<n-1;y++)for(x=0;x<n-1;x++)if(t[y][x]==t[y][x+1]&&t[y][x]==t[y+1][x]&&t[y][x]==t[y+1][x+1])pn+=3;
+    if(pn<bp){bp=pn;best=t}
+  }
+  return best}
+function drawQR(cv,m,px){var n=m.length,q=4,s=(n+2*q)*px,c;cv.width=cv.height=s;cv.style.width=cv.style.height=s+"px";c=cv.getContext("2d");c.fillStyle="#fff";c.fillRect(0,0,s,s);c.fillStyle="#0a0c2a";for(var y=0;y<n;y++)for(var x=0;x<n;x++)if(m[y][x])c.fillRect((x+q)*px,(y+q)*px,px,px)}
+var intro=document.getElementById("intro"),corner=document.getElementById("corner"),qm=null;
+try{qm=qr(JOIN_URL)}catch(e){}
+if(qm){drawQR(document.getElementById("qr1"),qm,6);drawQR(document.getElementById("qr2"),qm,3)}
+else{document.querySelector(".qrbox").hidden=true}
+function wake(){if(!started)initAudio();if(ac&&ac.state==="suspended"&&on)ac.resume()}
+addEventListener("pointerdown",wake);
+intro.addEventListener("click",function(){intro.hidden=true;wake();if(qm)corner.hidden=false});
+if(location.hash==="#join"){intro.hidden=true;document.getElementById("add").click()}
+
+// Sync button: reads the Google Form response sheet through the Google Sheets connector (editors only)
+var SHEET_ID="1PWoc5EY1V_8eVlhaVlqokC8oIaEIWHtWRshlnwgqFj0",RANGE="'Form Responses 1'!A2:D1000",syncBtn=document.getElementById("sync"),mcp=null,busy=false;
+function cu(n){return window.claude&&window.claude.use?window.claude.use(n).catch(function(){return null}):Promise.resolve(null)}
+function say(t){sub.textContent=t;setTimeout(function(){sub.textContent=subTxt},9000)}
+function placeIdx(n){n=String(n||"").trim().toLowerCase();if(!n)return -1;var i;for(i=0;i<P.length;i++)if(P[i].n.toLowerCase()===n)return i;for(i=0;i<P.length;i++){var pn=P[i].n.toLowerCase();if(pn.indexOf(n)>-1||n.indexOf(pn)>-1)return i}return -1}
+function rowsOf(res){var p=res&&res.payload;if(!p&&res&&res.content&&res.content[0]&&res.content[0].text){try{p=JSON.parse(res.content[0].text)}catch(e){}}return p&&p.values?p.values:[]}
+function rowKey(ts,text){var m=/(\d+)\/(\d+)\/(\d+)\s+(\d+):(\d+):(\d+)/.exec(ts||"");function z(s){return("0"+s).slice(-2)}
+  if(m)return{id:"form-"+m[3]+z(m[1])+z(m[2])+"-"+z(m[4])+z(m[5])+z(m[6]),ts:new Date(+m[3],m[1]-1,+m[2],+m[4],+m[5],+m[6]).getTime()};
+  var h=0,s=(ts||"")+text;for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return{id:"form-"+(h>>>0).toString(36),ts:Date.now()}}
+syncBtn.onclick=function(){
+  if(busy||!mcp)return;if(!db){say("The shared sky isn\u2019t ready yet. Please try again in a moment.");return}
+  busy=true;syncBtn.textContent="\u21bb Syncing\u2026";
+  mcp.callTool("Google Sheets","get_values",{spreadsheetId:SHEET_ID,range:RANGE},{cache:false}).then(function(res){
+    var jobs=[],unm=0;
+    rowsOf(res).forEach(function(r){var text=String(r[1]||"").trim().slice(0,280);if(!text)return;var k=rowKey(r[0],text);if(remote[k.id])return;
+      var pi=placeIdx(r[2]);if(pi<0){pi=Math.floor(Math.random()*P.length);unm++}
+      var nm2=String(r[3]||"").trim().slice(0,30)||"Anonymous";
+      var s=addStar(text,nm2,pi);
+      jobs.push(db.collection("prayers").doc(k.id).set({text:text,name:nm2,pi:pi,dx:s.dx,dy:s.dy,sz:s.sz,ph:s.ph,ts:k.ts}))});
+    return Promise.all(jobs).then(function(){for(var q=0;q<Math.min(jobs.length,12);q++)setTimeout(chime,q*700);say(jobs.length?"Added "+jobs.length+" new star"+(jobs.length>1?"s":"")+" from the form"+(unm?" ("+unm+" placed at random)":"")+".":"The sky is already up to date.")})
+  }).catch(function(e){var c=e&&e.code;say(c==="needs_reauth"||c==="server_not_connected"?"Please reconnect Google Sheets, then try again.":c==="not_granted"||c==="consent_required"?"Sheet access wasn\u2019t approved.":"Sync didn\u2019t work. Please try again.")}).then(function(){busy=false;syncBtn.textContent="\u21bb Sync responses"})};
+Promise.all([cu("mcp"),cu("user")]).then(function(r){mcp=r[0];var u=r[1];if(!mcp||!u)return;return Promise.resolve(u.canEdit()).then(function(ok){if(ok)syncBtn.hidden=false})}).catch(function(){});
+})();
+</script>
+</body>
+</html>
