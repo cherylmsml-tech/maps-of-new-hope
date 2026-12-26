@@ -12,7 +12,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 header{position:fixed;top:0;left:0;right:0;text-align:center;padding:calc(18px + env(safe-area-inset-top,0px)) 16px 0;pointer-events:none}
 h1{margin:0;font-weight:400;font-size:clamp(1.3rem,3.6vw,2.4rem);letter-spacing:.04em;text-shadow:0 0 24px rgba(255,227,163,.45)}
 header p{margin:6px 0 0;color:var(--dim);font-style:italic;font-size:clamp(.8rem,1.6vw,1rem)}
-.bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;justify-content:center;align-items:center;padding:14px 14px calc(18px + env(safe-area-inset-bottom,0px))}
+.bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;padding:14px 14px calc(18px + env(safe-area-inset-bottom,0px))}
 button{font:inherit;color:var(--ink);background:rgba(30,34,80,.7);border:1px solid rgba(255,227,163,.5);border-radius:999px;padding:11px 22px;cursor:pointer;backdrop-filter:blur(6px);transition:.2s}
 button:hover{background:rgba(255,227,163,.18);box-shadow:0 0 18px rgba(255,227,163,.35)}
 button.main{font-size:1.05rem}
@@ -44,6 +44,8 @@ textarea{resize:vertical;min-height:100px}
 <header><h1>Together, we draw new maps of hope</h1><p id="sub">Every star is a prayer. Hover over one to read it.</p></header>
 <div class="bar">
   <button class="main" id="add">✦ Add your star of hope</button>
+  <button id="imp" aria-label="Import a spreadsheet of responses">⇪ Import spreadsheet</button>
+  <input type="file" id="file" accept=".xlsx,.csv,.tsv,text/csv" hidden>
   <button id="sync" hidden>↻ Sync responses</button>
   <button id="snd" aria-label="Toggle music">♪ Music on</button>
 </div>
@@ -315,7 +317,60 @@ syncBtn.onclick=function(){
       jobs.push(db.collection("prayers").doc(k.id).set({text:text,name:nm2,pi:pi,dx:s.dx,dy:s.dy,sz:s.sz,ph:s.ph,ts:k.ts}))});
     return Promise.all(jobs).then(function(){for(var q=0;q<Math.min(jobs.length,12);q++)setTimeout(chime,q*700);say(jobs.length?"Added "+jobs.length+" new star"+(jobs.length>1?"s":"")+" from the form"+(unm?" ("+unm+" placed at random)":"")+".":"The sky is already up to date.")})
   }).catch(function(e){var c=e&&e.code;say(c==="needs_reauth"||c==="server_not_connected"?"Please reconnect Google Sheets, then try again.":c==="not_granted"||c==="consent_required"?"Sheet access wasn\u2019t approved.":"Sync didn\u2019t work. Please try again.")}).then(function(){busy=false;syncBtn.textContent="\u21bb Sync responses"})};
-Promise.all([cu("mcp"),cu("user")]).then(function(r){mcp=r[0];var u=r[1];if(!mcp||!u)return;return Promise.resolve(u.canEdit()).then(function(ok){if(ok)syncBtn.hidden=false})}).catch(function(){});
+// Import a spreadsheet (.xlsx or .csv) of form responses. Works offline, with no libraries.
+var isEd=false,imp=document.getElementById('imp'),fin=document.getElementById('file');
+function z2(s){return('0'+s).slice(-2)}
+async function inflate(u8){var ds=new DecompressionStream('deflate-raw'),w=ds.writable.getWriter();w.write(u8);w.close();return new Uint8Array(await new Response(ds.readable).arrayBuffer())}
+function unzip(buf){var u=new Uint8Array(buf),dv=new DataView(buf),files={},e=u.length-22;
+  while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;
+  var n=dv.getUint16(e+10,true),p=dv.getUint32(e+16,true);
+  for(var i=0;i<n;i++){var meth=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true),name=new TextDecoder().decode(u.subarray(p+46,p+46+nl));
+    var st=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true);files[name]={m:meth,d:u.subarray(st,st+cs)};p+=46+nl+xl+cl}
+  return files}
+async function getFile(files,name){var f=files[name];if(!f)return null;return new TextDecoder().decode(f.m===0?f.d:await inflate(f.d))}
+async function xlsxTable(buf){
+  var files=unzip(buf),names=Object.keys(files).filter(function(k){return /^xl\/worksheets\/sheet\d+\.xml$/.test(k)}).sort(),ss=[],dp=new DOMParser(),each=Array.prototype.forEach,sx=await getFile(files,'xl/sharedStrings.xml');
+  if(sx)each.call(dp.parseFromString(sx,'text/xml').getElementsByTagName('si'),function(si){var t='';each.call(si.getElementsByTagName('t'),function(e){t+=e.textContent});ss.push(t)});
+  var d=dp.parseFromString(await getFile(files,names[0]),'text/xml'),tb=[];
+  each.call(d.getElementsByTagName('row'),function(row){var r=[];
+    each.call(row.getElementsByTagName('c'),function(c){
+      var ref=c.getAttribute('r')||'',m=/^[A-Z]+/.exec(ref),col=0,i;
+      if(m){for(i=0;i<m[0].length;i++)col=col*26+m[0].charCodeAt(i)-64;col--}else col=r.length;
+      var t=c.getAttribute('t'),v=c.getElementsByTagName('v')[0],val=v?v.textContent:'';
+      if(t==='s')val=ss[+val]||'';
+      else if(t==='inlineStr'){val='';each.call(c.getElementsByTagName('t'),function(e){val+=e.textContent})}
+      else if((!t||t==='n')&&val!==''&&+val>30000&&+val<90000){var dt=new Date(Math.round((+val-25569)*86400)*1000);val=(dt.getUTCMonth()+1)+'/'+dt.getUTCDate()+'/'+dt.getUTCFullYear()+' '+dt.getUTCHours()+':'+z2(dt.getUTCMinutes())+':'+z2(dt.getUTCSeconds())}
+      r[col]=val});
+    tb.push(r)});
+  return tb}
+function csvTable(t){t=t.replace(/^\uFEFF/,'');var l=t.split('\n')[0],dl=l.split('\t').length>l.split(',').length?'\t':',',tb=[],r=[],c='',q=false,i;
+  for(i=0;i<t.length;i++){var ch=t[i];
+    if(q){if(ch==='"'){if(t[i+1]==='"'){c+='"';i++}else q=false}else c+=ch}
+    else if(ch==='"')q=true;
+    else if(ch===dl){r.push(c);c=''}
+    else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;r.push(c);c='';if(r.length>1||r[0]!=='')tb.push(r);r=[]}
+    else c+=ch}
+  if(c!==''||r.length){r.push(c);tb.push(r)}return tb}
+function cols(tb){var ci={ts:-1,text:-1,place:-1,name:-1};
+  (tb[0]||[]).forEach(function(x,i){x=String(x||'').toLowerCase();if(x.indexOf('place')>-1)ci.place=i;else if(x.indexOf('name')>-1)ci.name=i;else if(x.indexOf('time')>-1)ci.ts=i;else if(x.indexOf('prayer')>-1||x.indexOf('hope')>-1)ci.text=i});
+  if(ci.text<0)ci={ts:0,text:1,place:2,name:3};return ci}
+function doImport(tb){
+  var ci=cols(tb),jobs=[],n=0,unm=0,shared=!!(db&&isEd);
+  tb.slice(1).forEach(function(r){
+    var text=String(r[ci.text]||'').trim().slice(0,280);if(!text)return;
+    var k=rowKey(ci.ts>=0?String(r[ci.ts]||''):'',text),id=k.id;
+    if(remote[id]||seeds.some(function(s){return s.id===id}))return;
+    var pi=placeIdx(ci.place>=0?r[ci.place]:'');if(pi<0){pi=Math.floor(Math.random()*P.length);unm++}
+    var nm=String(ci.name>=0?r[ci.name]||'':'').trim().slice(0,30)||'Anonymous',s=addStar(text,nm,pi);n++;
+    if(shared)jobs.push(db.collection('prayers').doc(id).set({text:text,name:nm,pi:pi,dx:s.dx,dy:s.dy,sz:s.sz,ph:s.ph,ts:k.ts}));
+    else{s.id=id;s.born=performance.now();seeds.push(s);S.push(s)}});
+  return Promise.all(jobs).then(function(){
+    for(var q=0;q<Math.min(n,12);q++)setTimeout(chime,q*700);
+    say(n?'Added '+n+' star'+(n>1?'s':'')+' from the file'+(shared?'':' (shown on this screen only)')+(unm?' ('+unm+' placed at random)':'')+'.':'No new prayers were found in that file.')})}
+imp.onclick=function(){fin.click()};
+fin.onchange=function(){var f=fin.files[0];fin.value='';if(!f)return;
+  (async function(){return /\.xlsx$/i.test(f.name)?xlsxTable(await f.arrayBuffer()):csvTable(await f.text())})().then(doImport).catch(function(){say('That file couldn\u2019t be read. Please use an .xlsx or .csv export of the responses.')})};
+Promise.all([cu("mcp"),cu("user")]).then(function(r){mcp=r[0];var u=r[1];if(!mcp||!u)return;return Promise.resolve(u.canEdit()).then(function(ok){if(ok){syncBtn.hidden=false;isEd=true}})}).catch(function(){});
 })();
 </script>
 </body>
